@@ -10,6 +10,7 @@
 from __future__ import absolute_import, division, unicode_literals
 
 import json
+from math import isfinite
 import threading
 
 from .. import logging
@@ -27,8 +28,15 @@ from ..constants import (
     TRAKT_PAUSE_FLAG,
     VIDEO_ID,
 )
-from ..utils.redact import redact_params
+from ..network.sponsorblock import SponsorBlock
+from ..settings import XbmcPluginSettings
 from ..utils.convert_format import channel_filter_split
+from ..utils.redact import redact_params
+
+
+def _sponsorblock_opted_in():
+    # Read the saved setting without waiting for the service's cached settings to refresh.
+    return XbmcPluginSettings().get_bool('kodion.sponsorblock.enabled', echo_level=0)
 
 
 class PlayerMonitorThread(object):
@@ -43,6 +51,7 @@ class PlayerMonitorThread(object):
         self._ended = threading.Event()
 
         self._player = player
+        self._playback_token = player._playback_token
         self._provider = provider
         self._context = context
         self._monitor = monitor
@@ -120,6 +129,11 @@ class PlayerMonitorThread(object):
         access_manager = context.get_access_manager()
         settings = context.get_settings()
         playlist_player = context.get_playlist_player()
+        sponsorblock_enabled = (
+            self.player_data.get('sponsorblock') is True
+            and self.video_status.get('live') is False
+        )
+        sponsorblock = None
 
         video_id_param = 'video_id=%s' % video_id
         report_url = use_remote_history and playback_stats.get('watchtime_url')
@@ -129,6 +143,7 @@ class PlayerMonitorThread(object):
         wait_interval = 1
         report_period = waited = 10
         while not self.abort_now():
+            seek_token = player._seek_token
             try:
                 current_file = player.getPlayingFile()
                 played_time = player.getTime()
@@ -162,6 +177,27 @@ class PlayerMonitorThread(object):
                     playlist_player.play_playlist_item('next')
                 else:
                     player.stop()
+
+            if (sponsorblock_enabled and isfinite(total_time) and not self.abort_now()
+                    and self._playback_token is player._playback_token):
+                try:
+                    if sponsorblock is None:
+                        sponsorblock_enabled = _sponsorblock_opted_in()
+                        if sponsorblock_enabled:
+                            sponsorblock = SponsorBlock(video_id, total_time)
+                    if sponsorblock is not None:
+                        target = sponsorblock.skip_target(played_time, total_time)
+                        if (target is not None and (not player.end_time or target < player.end_time)
+                                and played_time <= player.getTime() < target):
+                            sponsorblock_enabled = _sponsorblock_opted_in()
+                            if (sponsorblock_enabled and not self.abort_now()
+                                    and player.getPlayingFile() == current_file
+                                    and seek_token is player._seek_token
+                                    and self._playback_token is player._playback_token):
+                                player.seekTime(target)
+                except RuntimeError:
+                    # The player can close during any Kodi call. Do not retry.
+                    sponsorblock_enabled = False
 
             if waited >= report_period:
                 waited = 0
@@ -376,6 +412,8 @@ class PlayerMonitor(xbmc.Player):
         self._monitor = monitor
         self._ui = self._context.get_ui()
         self.threads = []
+        self._playback_token = object()
+        self._seek_token = object()
         self.seeking = False
         self.seek_time = None
         self.start_time = None
@@ -423,6 +461,7 @@ class PlayerMonitor(xbmc.Player):
         self.threads = active_threads
 
     def onPlayBackStarted(self):
+        self._playback_token = object()
         if not self._ui.busy_dialog_active():
             self._ui.clear_property(BUSY_FLAG)
 
@@ -432,6 +471,7 @@ class PlayerMonitor(xbmc.Player):
             return
 
     def onAVStarted(self):
+        self._playback_token = object()
         ui = self._ui
         if ui.get_property(PLAY_USING, as_bool=True):
             return
@@ -473,6 +513,7 @@ class PlayerMonitor(xbmc.Player):
                                                 player_data))
 
     def onPlayBackEnded(self):
+        self._playback_token = object()
         ui = self._ui
         if not ui.busy_dialog_active():
             ui.clear_property(BUSY_FLAG)
@@ -490,6 +531,7 @@ class PlayerMonitor(xbmc.Player):
         self.onPlayBackEnded()
 
     def onPlayBackSeek(self, time, seekOffset):
+        self._seek_token = object()
         time_s = time / 1000
         self.seeking = True
         self.current_time = time_s

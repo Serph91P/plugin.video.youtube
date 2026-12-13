@@ -196,11 +196,12 @@ def _play_stream(provider, context):
 
     play_count = use_local_history and media_item.get_play_count() or 0
     playback_stats = stream.get('playback_stats')
+    video_status = metadata.get('status', {})
 
     playback_data = {
         VIDEO_ID: video_id,
         CHANNEL_ID: metadata.get('channel', {}).get('id', ''),
-        'video_status': metadata.get('status', {}),
+        'video_status': video_status,
         'playing_file': media_item.get_uri(),
         'play_count': play_count,
         'use_remote_history': use_remote_history,
@@ -215,6 +216,10 @@ def _play_stream(provider, context):
 
     if cast_profile_id:
         playback_data['profile_id'] = cast_profile_id
+    if (video_type and not audio_only and not is_external and use_history
+            and video_status.get('live') is False and not video_status.get('upcoming')
+            and not video_status.get('post_live') and not playback_data['clip']):
+        playback_data['sponsorblock'] = True
 
     ui.set_property(PLAYER_DATA,
                     value=playback_data,

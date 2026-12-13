@@ -122,6 +122,36 @@ class PlaybackBoundaryTests(unittest.TestCase):
         self.assertTrue(handoff['use_remote_history'])
         self.assertTrue(handoff['use_local_history'])
 
+    def test_play_handoff_excludes_live_and_incognito_from_sponsorblock(self):
+        settings = Mock()
+        for option in ('default_player_web_urls', 'ask_for_video_quality', 'audio_only',
+                       'use_mpd_videos', 'get_bool'):
+            getattr(settings, option).return_value = False
+        self.context.ui.get_property.return_value = False
+        self.context.ui.pop_property.return_value = None
+        provider = Mock()
+        provider.get_client.return_value.load_stream_info.return_value = ([{}], None)
+        self.play.VideoItem.return_value.get_play_count.return_value = 0
+        for stream_live, status, incognito, expected in (
+                (False, {'live': False}, False, True),
+                (True, {'live': False}, False, False),
+                (False, {'live': True}, False, False),
+                (False, {'live': False, 'upcoming': True}, False, False),
+                (False, {}, False, False),
+                (False, {'live': False}, True, False)):
+            with self.subTest(stream_live=stream_live, status=status, incognito=incognito):
+                self.context.params = {'video_id': 'synthetic', 'incognito': incognito}
+                self.context.ui.set_property.reset_mock()
+                stream = {'url': 'fixture-url', 'video': {'codec': 'fixture'},
+                          'live': stream_live, 'meta': {'status': status}}
+                with patch.object(Context, 'get_settings', return_value=settings, create=True), \
+                     patch.object(Context, 'send_notification', create=True), \
+                     patch.object(self.play, '_select_stream', return_value=stream):
+                    self.assertTrue(self.play._play_stream(provider, self.context))
+                handoff = next(call.kwargs['value'] for call in self.context.ui.set_property.call_args_list
+                               if call.args[0] == self.play.PLAYER_DATA)
+                self.assertIs(handoff.get('sponsorblock', False), expected)
+
     def test_monitor_uses_profile_from_playback_data_not_service_profile(self):
         monitor = self.monitor.PlayerMonitor(MockProvider(), self.context, Mock())
         self.context.ui.pop_property.return_value = {

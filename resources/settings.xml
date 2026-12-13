@@ -782,6 +782,13 @@
                     <control format="string" type="spinner"/>
                 </setting>
             </group>
+            <group id="sponsorblock" label="30825">
+                <setting id="kodion.sponsorblock.enabled" type="boolean" label="30826" help="30827">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+            </group>
             <group id="history" label="30509">
                 <setting id="kodion.history.local" type="boolean" label="30675" help="">
                     <level>0</level>
@@ -944,6 +951,35 @@
                         </options>
                     </constraints>
                     <control format="string" type="spinner"/>
+                </setting>
+                <setting id="kodion.view.override" type="boolean" label="30026" help="">
+                    <level>0</level>
+                    <default>false</default>
+                    <control type="toggle"/>
+                </setting>
+                <setting id="kodion.view.default" type="integer" parent="kodion.view.override" label="30027" help="">
+                    <level>0</level>
+                    <default>55</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition setting="kodion.view.override" operator="is">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control format="integer" type="edit">
+                        <heading>30027</heading>
+                    </control>
+                </setting>
+                <setting id="kodion.view.episodes" type="integer" parent="kodion.view.override" label="30028" help="">
+                    <level>0</level>
+                    <default>55</default>
+                    <dependencies>
+                        <dependency type="enable">
+                            <condition setting="kodion.view.override" operator="is">true</condition>
+                        </dependency>
+                    </dependencies>
+                    <control format="integer" type="edit">
+                        <heading>30028</heading>
+                    </control>
                 </setting>
             </group>
             <group id="regional" label="14222">

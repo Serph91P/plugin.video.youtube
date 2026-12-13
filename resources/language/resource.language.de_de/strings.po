@@ -55,6 +55,18 @@ msgctxt "#30994"
 msgid "TubeCast phone associations reset"
 msgstr "TubeCast-Handyzuordnungen zurückgesetzt"
 
+msgctxt "#30825"
+msgid "SponsorBlock"
+msgstr "SponsorBlock"
+
+msgctxt "#30826"
+msgid "Skip sponsor segments using SponsorBlock"
+msgstr "Sponsorabschnitte mit SponsorBlock überspringen"
+
+msgctxt "#30827"
+msgid "Uses the external service sponsor.ajay.app. When enabled, it receives the first five characters of a hash of the video ID and sees your IP address. No account data is sent."
+msgstr "Nutzt den externen Dienst sponsor.ajay.app. Wenn aktiviert, erhält der Dienst die ersten fünf Zeichen eines Hashs der Video-ID und sieht deine IP-Adresse. Es werden keine Kontodaten gesendet."
+
 # Kodion Settings
 msgctxt "#30000"
 msgid ""

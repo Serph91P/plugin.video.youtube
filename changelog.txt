@@ -1,3 +1,11 @@
+## v7.4.4.4
+### Upstream
+- Import the changes in 7.4.4+unofficial.1: optional view overrides and setup, and restoration of the sort method and direction when refreshing a listing.
+
+### Fork
+- Add opt-in SponsorBlock for on-demand video. Playback continues normally without usable sponsor segments or when the service is unavailable.
+- Uses SponsorBlock data from https://sponsor.ajay.app/ under CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/). No segment data is bundled.
+
 ## v7.4.4.2
 ### Fixed
 - Mark the preferred video stream as default in list-only DASH playback so codec priority does not select a lower-resolution alternative.
