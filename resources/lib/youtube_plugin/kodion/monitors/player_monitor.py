@@ -29,8 +29,14 @@ from ..constants import (
     VIDEO_ID,
 )
 from ..network.sponsorblock import SponsorBlock
+from ..settings import XbmcPluginSettings
 from ..utils.convert_format import channel_filter_split
 from ..utils.redact import redact_params
+
+
+def _sponsorblock_opted_in():
+    # Read the saved setting without waiting for the service's cached settings to refresh.
+    return XbmcPluginSettings().get_bool('kodion.sponsorblock.enabled', echo_level=0)
 
 
 class PlayerMonitorThread(object):
@@ -126,7 +132,6 @@ class PlayerMonitorThread(object):
         sponsorblock_enabled = (
             self.player_data.get('sponsorblock') is True
             and self.video_status.get('live') is False
-            and settings.get_bool('kodion.sponsorblock.enabled')
         )
         sponsorblock = None
 
@@ -177,14 +182,19 @@ class PlayerMonitorThread(object):
                     and self._playback_token is player._playback_token):
                 try:
                     if sponsorblock is None:
-                        sponsorblock = SponsorBlock(video_id, total_time)
-                    target = sponsorblock.skip_target(played_time, total_time)
-                    if (target is not None and (not player.end_time or target < player.end_time)
-                            and not self.abort_now() and player.getPlayingFile() == current_file
-                            and played_time <= player.getTime() < target
-                            and seek_token is player._seek_token
-                            and self._playback_token is player._playback_token):
-                        player.seekTime(target)
+                        sponsorblock_enabled = _sponsorblock_opted_in()
+                        if sponsorblock_enabled:
+                            sponsorblock = SponsorBlock(video_id, total_time)
+                    if sponsorblock is not None:
+                        target = sponsorblock.skip_target(played_time, total_time)
+                        if (target is not None and (not player.end_time or target < player.end_time)
+                                and played_time <= player.getTime() < target):
+                            sponsorblock_enabled = _sponsorblock_opted_in()
+                            if (sponsorblock_enabled and not self.abort_now()
+                                    and player.getPlayingFile() == current_file
+                                    and seek_token is player._seek_token
+                                    and self._playback_token is player._playback_token):
+                                player.seekTime(target)
                 except RuntimeError:
                     # The player can close during any Kodi call. Do not retry.
                     sponsorblock_enabled = False

@@ -120,7 +120,8 @@ class SponsorBlockLookupTests(unittest.TestCase):
 
 class SponsorBlockPlaybackTests(unittest.TestCase):
     def run_playback(self, *, enabled=True, eligible=True, live=False,
-                     duration=100, transition=None, target=20, previous_seek=False):
+                     duration=100, transition=None, target=20, previous_seek=False,
+                     opt_out=None, late_file_change=False):
         _, module = production_modules()
         provider, context = Mock(), Mock()
         provider.get_client.return_value.logged_in = False
@@ -129,12 +130,35 @@ class SponsorBlockPlaybackTests(unittest.TestCase):
         settings = context.get_settings.return_value
         settings.get_bool.side_effect = lambda key, *_: key == SETTING and enabled
         settings.get_play_count_min_percent.return_value = 90
+        saved_enabled = enabled
+
+        def fresh_settings():
+            return Mock(get_bool=lambda key, **_: key == SETTING and saved_enabled)
+
+        def disable_sponsorblock():
+            nonlocal saved_enabled
+            # Kodi saves first; the service replaces its cached settings on a delayed callback.
+            saved_enabled = False
+
         player = module.PlayerMonitor(provider, context, Mock())
         player.isPlaying = Mock(return_value=True)
         player.getPlayingFile = Mock(return_value='fixture-url')
         player.getTime = Mock(return_value=11)
         player.getTotalTime = Mock(return_value=duration)
         player.seekTime = Mock()
+        if opt_out == 'before-lookup':
+            def read_duration():
+                disable_sponsorblock()
+                return duration
+            player.getTotalTime.side_effect = read_duration
+        if late_file_change:
+            def read_position():
+                if player.getTime.call_count == 2:
+                    # getTime can already be reading the next video before its callback.
+                    player.getPlayingFile.return_value = 'other-file'
+                    return 12
+                return 11
+            player.getTime.side_effect = read_position
         if previous_seek:
             player.total_time = duration
             player.onPlayBackSeek(11000, 3000)
@@ -166,7 +190,18 @@ class SponsorBlockPlaybackTests(unittest.TestCase):
                 return 20
             lookup.return_value.skip_target.side_effect = deliver_result
         monitor.waitForAbort.side_effect = lambda seconds: playback.stop()
-        with patch.object(module, 'SponsorBlock', lookup, create=True):
+        if opt_out == 'pending-lookup':
+            lookup.return_value.skip_target.side_effect = [None, 20]
+
+            def wait_for_result(_seconds):
+                if monitor.waitForAbort.call_count == 1:
+                    disable_sponsorblock()
+                else:
+                    playback.stop()
+            monitor.waitForAbort.side_effect = wait_for_result
+
+        with patch.object(module, 'SponsorBlock', lookup, create=True), \
+             patch.object(module, 'XbmcPluginSettings', fresh_settings, create=True):
             playback.run()
         self.assertTrue(playback.ended())
         return player, lookup
@@ -199,3 +234,19 @@ class SponsorBlockPlaybackTests(unittest.TestCase):
                 player, lookup = self.run_playback(transition=transition)
                 lookup.assert_called_once()
                 player.seekTime.assert_not_called()
+
+    def test_saved_opt_out_before_lookup_prevents_request(self):
+        player, lookup = self.run_playback(opt_out='before-lookup')
+        lookup.assert_not_called()
+        player.seekTime.assert_not_called()
+
+    def test_saved_opt_out_while_lookup_pending_prevents_seek(self):
+        player, lookup = self.run_playback(opt_out='pending-lookup')
+        lookup.assert_called_once_with(VIDEO, 100)
+        player.seekTime.assert_not_called()
+
+    def test_file_switch_during_final_time_read_prevents_seek(self):
+        player, lookup = self.run_playback(late_file_change=True)
+        lookup.assert_called_once_with(VIDEO, 100)
+        self.assertEqual(player.getPlayingFile(), 'other-file')
+        player.seekTime.assert_not_called()
