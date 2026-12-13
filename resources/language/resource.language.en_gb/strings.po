@@ -1624,3 +1624,15 @@ msgstr ""
 msgctxt "#30824"
 msgid "Filter by channel names separated by a comma eg. 'The Best Channel,The 2nd Best Channel'"
 msgstr ""
+
+msgctxt "#30825"
+msgid "SponsorBlock"
+msgstr ""
+
+msgctxt "#30826"
+msgid "Skip sponsor segments using SponsorBlock"
+msgstr ""
+
+msgctxt "#30827"
+msgid "Uses the external service sponsor.ajay.app. When enabled, it receives the first five characters of a hash of the video ID and sees your IP address. No account data is sent."
+msgstr ""
