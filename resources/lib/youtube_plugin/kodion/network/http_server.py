@@ -75,6 +75,7 @@ class HTTPServer(ThreadingMixIn, TCPServer):
                 handler.finish()
 
     def server_close(self):
+        TCPServer.server_close(self)
         request_handler = self.RequestHandlerClass
         request_handler._close_all = True
         request_handler.timeout = 0
