@@ -75,6 +75,7 @@ class HTTPServer(ThreadingMixIn, TCPServer):
                 handler.finish()
 
     def server_close(self):
+        TCPServer.server_close(self)
         request_handler = self.RequestHandlerClass
         request_handler._close_all = True
         request_handler.timeout = 0
@@ -580,12 +581,20 @@ class RequestHandler(BaseHTTPRequestHandler, object):
                     if content:
                         wfile.write(content)
                     else:
-                        while 1:
-                            content = response.raw.read(
-                                amt=1048576,
+                        raw = response.raw
+                        read1 = getattr(raw, 'read1', None) if status == 206 else None
+                        if callable(read1):
+                            read_chunk = partial(read1, amt=1048576, decode_content=False)
+                        else:
+                            # Older urllib3 buffers up to amt; limit that wait for ranges.
+                            read_chunk = partial(
+                                raw.read,
+                                amt=32768 if status == 206 else 1048576,
                                 decode_content=False,
                                 cache_content=False,
                             )
+                        while 1:
+                            content = read_chunk()
                             if not content:
                                 break
                             wfile.write(content)
